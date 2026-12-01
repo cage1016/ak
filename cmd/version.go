@@ -37,9 +37,6 @@ func resolveVersionInfo() (string, string) {
 	if version == "" {
 		version = "dev"
 	}
-	if commit == "" {
-		commit = "none"
-	}
 	return version, commit
 }
 
@@ -49,12 +46,20 @@ var versionCmd = &cobra.Command{
 	PersistentPreRun: func(cmd *cobra.Command, args []string) {},
 	Run: func(cmd *cobra.Command, args []string) {
 		v, c := resolveVersionInfo()
-		fmt.Println("version:", v, "commit:", c)
+		if c != "" {
+			fmt.Printf("version: %s commit: %s\n", v, c)
+		} else {
+			fmt.Printf("version: %s\n", v)
+		}
 	},
 }
 
 func init() {
 	v, c := resolveVersionInfo()
-	rootCmd.Version = fmt.Sprintf("%s (commit: %s)", v, c)
+	if c != "" {
+		rootCmd.Version = fmt.Sprintf("%s (commit: %s)", v, c)
+	} else {
+		rootCmd.Version = v
+	}
 	rootCmd.AddCommand(versionCmd)
 }
