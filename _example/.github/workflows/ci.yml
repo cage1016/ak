@@ -1,0 +1,101 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  test-and-lint:
+    name: Lint, Test & Package (macOS)
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Detect project stack & workflow metadata
+        id: stack
+        run: |
+          HAS_GO="false"
+          [ -f go.mod ] && HAS_GO="true"
+
+          HAS_PY_TESTS="false"
+          [ -d tests ] && HAS_PY_TESTS="true"
+
+          WF_NAME="$(/usr/libexec/PlistBuddy -c "Print :name" .workflow/info.plist)"
+          ARTIFACT_PREFIX="$(printf '%s' "${WF_NAME}" | tr -cd '[:alnum:]_-')"
+          [ -z "${ARTIFACT_PREFIX}" ] && ARTIFACT_PREFIX="AlfredWorkflow"
+
+          echo "has_go=${HAS_GO}" >> "$GITHUB_OUTPUT"
+          echo "has_py_tests=${HAS_PY_TESTS}" >> "$GITHUB_OUTPUT"
+          echo "wf_name=${WF_NAME}" >> "$GITHUB_OUTPUT"
+          echo "artifact_prefix=${ARTIFACT_PREFIX}" >> "$GITHUB_OUTPUT"
+          echo "Detected: name='${WF_NAME}', prefix='${ARTIFACT_PREFIX}', has_go=${HAS_GO}, has_py_tests=${HAS_PY_TESTS}"
+
+      - name: Setup Go
+        if: steps.stack.outputs.has_go == 'true'
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Lint info.plist and Alfred 6 UI bundles
+        run: |
+          plutil -lint .workflow/info.plist
+          shopt -s nullglob
+          for ui in .workflow/*.alfredui/ui.json; do
+            echo "Checking ${ui}"
+            python3 -m json.tool "${ui}" >/dev/null
+          done
+
+      - name: Go vet & unit tests
+        if: steps.stack.outputs.has_go == 'true'
+        run: |
+          go vet ./...
+          go test -v -race ./...
+
+      - name: Python unit tests
+        if: steps.stack.outputs.has_py_tests == 'true'
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Verify workflow archive packaging (Go arm64 + amd64)
+        if: steps.stack.outputs.has_go == 'true'
+        env:
+          ARTIFACT_PREFIX: ${{ steps.stack.outputs.artifact_prefix }}
+        run: |
+          mkdir -p dist
+          for arch in arm64 amd64; do
+            echo "=== Building darwin/${arch} ==="
+            rm -f .workflow/exe
+            if [ "${arch}" = "amd64" ]; then
+              CGO_ENABLED=1 GOOS=darwin GOARCH=amd64 \
+                CC="clang -arch x86_64" CGO_CFLAGS="-arch x86_64" CGO_LDFLAGS="-arch x86_64" \
+                go build -trimpath -ldflags="-s -w" -o .workflow/exe .
+              lipo -info .workflow/exe | grep -q "x86_64"
+            else
+              CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 \
+                go build -trimpath -ldflags="-s -w" -o .workflow/exe .
+              lipo -info .workflow/exe | grep -q "arm64"
+            fi
+
+            ARCHIVE="${ARTIFACT_PREFIX}-ci-darwin-${arch}.alfredworkflow"
+            (cd .workflow && zip -r "../dist/${ARCHIVE}" . \
+              -x '*.DS_Store' '*/__pycache__/*' '*.pyc' 'prefs.plist')
+            unzip -l "dist/${ARCHIVE}" | grep -q "info.plist"
+            unzip -l "dist/${ARCHIVE}" | grep -q "exe"
+            ls -lh "dist/${ARCHIVE}"
+          done
+
+      - name: Verify workflow archive packaging (Python / Script-only)
+        if: steps.stack.outputs.has_go != 'true'
+        env:
+          ARTIFACT_PREFIX: ${{ steps.stack.outputs.artifact_prefix }}
+        run: |
+          mkdir -p dist
+          ARCHIVE="${ARTIFACT_PREFIX}-ci.alfredworkflow"
+          (cd .workflow && zip -r "../dist/${ARCHIVE}" . \
+            -x '*.DS_Store' '*/__pycache__/*' '*.pyc' 'prefs.plist')
+          unzip -l "dist/${ARCHIVE}" | grep -q "info.plist"
+          ls -lh "dist/${ARCHIVE}"

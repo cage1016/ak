@@ -2,7 +2,7 @@
 
 ![GitHub](https://img.shields.io/github/license/cage1016/ak)
 
-A generator for golang Alfred workflow that helps you create boilerplate code.
+A generator for Go-based Alfred workflows (compatible with **Alfred 6** and **Alfred UI / `.alfredui`**) that helps you create boilerplate code, CI/CD pipelines, and development Makefiles.
 
 ## Why ?
 
@@ -20,11 +20,12 @@ As a Gopher, i want to create a Golang base workflow quickly than sketching it o
    3. Link the `.workflow` subdirectory into Alfred's preferences directory, installing it.
    4. Package the workflow for distribution locally
    5. Unlink the `.workflow` subdirectory from Alfred's preferences directory, uninstalling it.
-3. Additional patterns
-   1. Add Github Action release to project. `-s` enable code sign and notarize
-   1. Add license to project
-   2. Add Makefile to project
-4. Support `arm64` & `amd64`
+3. Additional patterns (Alfred 6 & `.alfredui` compatible)
+   1. Add GitHub Actions (`ci.yml` & `release.yml`) to project — auto-detects Go / Python stack, lints `info.plist` and `*.alfredui/ui.json`, packages `arm64` & `amd64` `.alfredworkflow` archives with SHA-256 checksums and release notes (`-s` to enable macOS code sign and notarize)
+   2. Add license to project
+   3. Add Alfred 6 compatible `Makefile` to project (`lint`, `test`, `build-local`, `dev`, `pack-local`, `reload`, `release`, `push`, etc.)
+4. Compatible with **Alfred 6** & Alfred UI (`*.alfredui` validation, script permissions, and workflow reload)
+5. Support `arm64` & `amd64`
 
 ## Installation
 
@@ -63,7 +64,7 @@ Use "ak [command] --help" for more information about a command.
 ```
 
 1. `ak init` to create a new workflow
-2. revise `ak.json` as your workflow's information
+2. revise `ak.json` as your workflow's information (`license.year` defaults to the current year)
 
     ```json
     {
@@ -85,28 +86,33 @@ Use "ak [command] --help" for more information about a command.
         "license": {
             "type_comment": "support license https://github.com/nishanths/license",
             "type": "mit",
-            "year": "",
+            "year": "2026",
             "name": ""
         },
         "gon": {
             "application_identity": "Developer ID Application: KAI CHU CHUNG"
         }
-    }    
+    }
     ```
 
-4. Create one of three different workflow patterns 
+3. Create a workflow pattern
    1. `ak new cmd` create cobra based workflow
-5. Add additional components to the workflow
-   1. `ak add githubAction` add Github Action release to project
-      1. `-s` to enable code sign and notarize
-   2. `ak add license` add license to project
-   3. `ak add makefile` add Makefile to project
-6. Workflow development
-   1. `make build` to build the workflow executable and output it into the `.workflow` subdirectory
-   2. `make info` to display information about the workflow
-   3. `make link` to link the `.workflow` subdirectory into Alfred's preferences directory, installing it.
-   4. `make package` to package the workflow for distribution locally
-   5. `make unlink` to unlink the `.workflow` subdirectory from Alfred's preferences directory, uninstalling it.
+4. Add additional components to the workflow
+   1. `ak add githubAction` (alias `ga`) add GitHub Actions (`ci.yml` & `release.yml`) to project
+      1. `-s` to enable macOS code sign and notarize
+   2. `ak add license` (alias `l`) add license to project
+   3. `ak add makefile` (alias `mf`) add Alfred 6 compatible `Makefile` to project
+5. Workflow development (via generated `Makefile`)
+   1. `make lint` to lint Go code, `info.plist`, and Alfred 6 UI bundle (`*.alfredui`)
+   2. `make test` to run Go unit tests
+   3. `make build-local` to build a lean Apple Silicon (`arm64`) binary into `.workflow/exe`
+   4. `make build` to build a universal binary via `ak alfred build`
+   5. `make dev` to rebuild the local `arm64` binary and reload the workflow in Alfred 6
+   6. `make reload` to reload the workflow in Alfred 6
+   7. `make pack-local` to lint, build `arm64` binary, and pack a clean `.alfredworkflow` archive
+   8. `make info` to display information about the workflow
+   9. `make link` / `make unlink` to link or unlink `.workflow` in Alfred's preferences directory
+   10. `make release TAG=0.2.0` / `make push [TAG=0.2.0]` to lint, test, tag, and push a release to trigger GitHub Actions
 
 ## Examples
 
