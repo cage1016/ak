@@ -20,6 +20,9 @@ import (
 var rootCmd = &cobra.Command{
 	Use:   "ak",
 	Short: "A generator for awgo that helps you create boilerplate code",
+	PersistentPreRun: func(cmd *cobra.Command, args []string) {
+		initConfig()
+	},
 	Run: func(cmd *cobra.Command, args []string) {
 		cmd.Help()
 	},
@@ -35,8 +38,6 @@ func Execute() {
 }
 
 func init() {
-	cobra.OnInitialize(initConfig)
-
 	rootCmd.SetVersionTemplate("ak version {{.Version}}\n")
 	rootCmd.PersistentFlags().Bool("testing", false, "If testing the generator.")
 	rootCmd.PersistentFlags().BoolP("debug", "d", false, "If you want to se the debug logs.")

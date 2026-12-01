@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"runtime/debug"
 
 	"github.com/spf13/cobra"
 )
@@ -11,14 +12,49 @@ var (
 	Commit  string = ""
 )
 
+func resolveVersionInfo() (string, string) {
+	version := Version
+	commit := Commit
+
+	if bi, ok := debug.ReadBuildInfo(); ok {
+		if version == "" && bi.Main.Version != "" {
+			version = bi.Main.Version
+		}
+		if commit == "" {
+			for _, s := range bi.Settings {
+				if s.Key == "vcs.revision" && s.Value != "" {
+					if len(s.Value) > 7 {
+						commit = s.Value[:7]
+					} else {
+						commit = s.Value
+					}
+					break
+				}
+			}
+		}
+	}
+
+	if version == "" {
+		version = "dev"
+	}
+	if commit == "" {
+		commit = "none"
+	}
+	return version, commit
+}
+
 var versionCmd = &cobra.Command{
-	Use:   "version",
-	Short: "Print the version number",
+	Use:              "version",
+	Short:            "Print the version number",
+	PersistentPreRun: func(cmd *cobra.Command, args []string) {},
 	Run: func(cmd *cobra.Command, args []string) {
-		fmt.Println("version:", Version, "commit:", Commit)
+		v, c := resolveVersionInfo()
+		fmt.Println("version:", v, "commit:", c)
 	},
 }
 
 func init() {
+	v, c := resolveVersionInfo()
+	rootCmd.Version = fmt.Sprintf("%s (commit: %s)", v, c)
 	rootCmd.AddCommand(versionCmd)
 }
