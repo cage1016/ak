@@ -1,9 +1,6 @@
 package generator
 
 import (
-	"fmt"
-	"strings"
-
 	"github.com/sirupsen/logrus"
 	"github.com/spf13/viper"
 
@@ -11,31 +8,13 @@ import (
 	"github.com/cage1016/ak/template"
 )
 
-// type GithubActionGeneratorOptions struct {
-// 	Enabled_Code_Sign_Notarize bool
-// }
-
 type GithubActionGenerator struct {
 	Enabled_Code_Sign_Notarize bool
-	Enabled_Codecov            bool
-	Enabled_Golang             bool
 }
 
 func WithEnabled_Code_Sign_Notarize(enabled bool) func(*GithubActionGenerator) {
 	return func(g *GithubActionGenerator) {
 		g.Enabled_Code_Sign_Notarize = enabled
-	}
-}
-
-func WithEnabled_Codecov(enabled bool) func(*GithubActionGenerator) {
-	return func(g *GithubActionGenerator) {
-		g.Enabled_Codecov = enabled
-	}
-}
-
-func WithEnabled_Golang(enabled bool) func(*GithubActionGenerator) {
-	return func(g *GithubActionGenerator) {
-		g.Enabled_Golang = enabled
 	}
 }
 
@@ -47,52 +26,44 @@ func (gg *GithubActionGenerator) Generate() error {
 	if err != nil {
 		return err
 	}
-	logrus.Debug("Creating \".github/workflows\"folder")
+	logrus.Debug("Creating \".github/workflows\" folder")
+
+	workflowFolder := viper.GetString("workflow.folder")
+	if workflowFolder == "" {
+		workflowFolder = ".workflow"
+	}
+
+	// generate ci.yml
+	{
+		m, err := te.Execute("ci.yml", map[string]interface{}{
+			"WorkflowFolder": workflowFolder,
+		})
+		if err != nil {
+			return err
+		}
+
+		err = fs.NewDefaultFs(".github/workflows").WriteFile("ci.yml", m, viper.GetBool("ak_force"))
+		if err != nil {
+			return err
+		}
+		logrus.Debugf("generating ci.yml")
+	}
 
 	// generate release.yml
 	{
 		m, err := te.Execute("release.yml", map[string]interface{}{
-			"ReleaseName":         "Gallery Release",
-			"EnabledCodeSign":     gg.Enabled_Code_Sign_Notarize,
-			"EnabledCodecov":      gg.Enabled_Codecov,
-			"EnabledGolang":       gg.Enabled_Golang,
-			"WorkflowName":        fmt.Sprintf("%s_GALLERY", strings.ReplaceAll(viper.GetString("workflow.name"), " ", "")),
-			"Ldflags":             fmt.Sprintf("-X %s/cmd.EnabledAutoUpdate=false", viper.GetString("go_mod_package")),
-			"BundleID":            viper.GetString("workflow.bundle_id"),
-			"ApplicationIdentity": viper.GetString("gon.application_identity"),
+			"WorkflowFolder":  workflowFolder,
+			"EnabledCodeSign": gg.Enabled_Code_Sign_Notarize,
 		})
 		if err != nil {
 			return err
 		}
 
-		err = fs.NewDefaultFs(".github/workflows").WriteFile("release-gallery.yml", m, viper.GetBool("ak_force"))
+		err = fs.NewDefaultFs(".github/workflows").WriteFile("release.yml", m, viper.GetBool("ak_force"))
 		if err != nil {
 			return err
 		}
-		logrus.Debugf("generating release-gallery.yml")
-	}
-
-	// generate with auto update release.yml
-	{
-		m, err := te.Execute("release.yml", map[string]interface{}{
-			"ReleaseName":         "Github Release",
-			"EnabledCodeSign":     gg.Enabled_Code_Sign_Notarize,
-			"EnabledCodecov":      gg.Enabled_Codecov,
-			"EnabledGolang":       gg.Enabled_Golang,
-			"WorkflowName":        fmt.Sprintf("%s_GITHUB", strings.ReplaceAll(viper.GetString("workflow.name"), " ", "")),
-			"Ldflags":             fmt.Sprintf("-X %s/cmd.EnabledAutoUpdate=true", viper.GetString("go_mod_package")),
-			"BundleID":            viper.GetString("workflow.bundle_id"),
-			"ApplicationIdentity": viper.GetString("gon.application_identity"),
-		})
-		if err != nil {
-			return err
-		}
-
-		err = fs.NewDefaultFs(".github/workflows").WriteFile("release-github.yml", m, viper.GetBool("ak_force"))
-		if err != nil {
-			return err
-		}
-		logrus.Debugf("generating release-github.yml")
+		logrus.Debugf("generating release.yml")
 	}
 
 	return nil

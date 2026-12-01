@@ -5,6 +5,8 @@ package cmd
 
 import (
 	"os"
+	"strconv"
+	"time"
 
 	"github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
@@ -60,7 +62,9 @@ func initConfig() {
 	} else {
 		logrus.Info("No config file found initializing the project with the default config file.")
 		te := template.NewEngine()
-		st, err := te.Execute("ak.json", nil)
+		st, err := te.Execute("ak.json", map[string]interface{}{
+			"Year": strconv.Itoa(time.Now().Year()),
+		})
 		if err != nil {
 			logrus.Fatalf("Failed to generate the default config file: %v", err)
 		}
@@ -87,7 +91,7 @@ func initViperDefaults() {
 	viper.SetDefault("update.github_repo", "https://github.com/cage1016/aa")
 
 	viper.SetDefault("license.type", "mit")
-	viper.SetDefault("license.year", "2022")
+	viper.SetDefault("license.year", strconv.Itoa(time.Now().Year()))
 	viper.SetDefault("license.name", "")
 
 	viper.SetDefault("gon.application_identity", "")
