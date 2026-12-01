@@ -47,14 +47,14 @@ jobs:
 
       - name: Smoke test generator (arm64)
         run: |
-          TMPDIR="$(mktemp -d)"
-          ./dist/ak-ci-darwin-arm64 --folder "${TMPDIR}" init
-          ./dist/ak-ci-darwin-arm64 --folder "${TMPDIR}" new cmd
-          ./dist/ak-ci-darwin-arm64 --folder "${TMPDIR}" add ga
-          ./dist/ak-ci-darwin-arm64 --folder "${TMPDIR}" add mf
-          test -f "${TMPDIR}/ak.json"
-          test -f "${TMPDIR}/Makefile"
-          test -f "${TMPDIR}/.github/workflows/ci.yml"
-          test -f "${TMPDIR}/.github/workflows/release.yml"
-          plutil -lint "${TMPDIR}/.workflow/info.plist"
-          rm -rf "${TMPDIR}"
+          rm -rf smoke-test && mkdir -p smoke-test
+          ./dist/ak-ci-darwin-arm64 --folder smoke-test init
+          ./dist/ak-ci-darwin-arm64 --folder smoke-test new cmd
+          ./dist/ak-ci-darwin-arm64 --folder smoke-test add ga
+          ./dist/ak-ci-darwin-arm64 --folder smoke-test add mf
+          test -f smoke-test/ak.json
+          test -f smoke-test/Makefile
+          test -f smoke-test/.github/workflows/ci.yml
+          test -f smoke-test/.github/workflows/release.yml
+          plutil -lint smoke-test/.workflow/info.plist
+          rm -rf smoke-test
