@@ -27,9 +27,48 @@ else
 	go generate ./...
 endif
 
+.PHONY: lint
+lint: ## lint Go code
+	go vet ./...
+
+.PHONY: test
+test: ## run Go unit tests
+	go test -v -race -cover -coverprofile coverage.txt -covermode=atomic ./...
+
+.PHONY: goreleaser
+goreleaser: ## build local release via goreleaser
+	goreleaser release --skip-publish --rm-dist
+
 .PHONY: release
-release: ## release
-	goreleaser release --skip-publish --rm-dist	
+release: lint test ## tag and push a release (usage: make release TAG=0.6.0)
+	@if [ -z "$(TAG)" ]; then \
+		echo "Usage: make release TAG=0.6.0 (or TAG=v0.6.0-rc.1)"; \
+		exit 1; \
+	fi
+	@if [ -n "$$(git status --porcelain)" ]; then \
+		echo "Error: working tree is not clean. Commit or stash changes first."; \
+		exit 1; \
+	fi
+	@tag="$(TAG)"; \
+	case "$$tag" in v*) ;; *) tag="v$$tag" ;; esac; \
+	if git rev-parse -q --verify "refs/tags/$$tag" >/dev/null; then \
+		if [ "$$(git rev-parse "refs/tags/$$tag^{commit}")" != "$$(git rev-parse HEAD)" ]; then \
+			echo "Error: tag $$tag already exists on a different commit."; \
+			exit 1; \
+		fi; \
+		echo "Tag $$tag already points to HEAD; pushing..."; \
+	else \
+		git tag -a "$$tag" -m "$$tag"; \
+	fi; \
+	git push origin HEAD && git push origin "$$tag"
+
+.PHONY: push
+push: ## push branch, or tag & release when TAG is set (make push TAG=0.6.0)
+	@if [ -n "$(TAG)" ]; then \
+		$(MAKE) release TAG="$(TAG)"; \
+	else \
+		git push origin HEAD; \
+	fi
 
 .PHONY: run-image
 run-image: ## pack build
@@ -41,13 +80,14 @@ build: generate ## Build container image
 	pack build ghcr.io/cage1016/ak:0.1.0 --builder gcr.io/buildpacks/builder:v1 --run-image ghcr.io/cage1016/ak-run-image:0.1.0 --env GOOGLE_RUNTIME_VERSION=1.20
 	# docker push ghcr.io/cage1016/ak:0.1.0
 
-.PHONY: 
+.PHONY: t
 t: generate ## Run t
 	rm -rf test
 	mkdir test
 	go run main.go --folder test init
 	go run main.go --folder test new cmd
-	go run main.go --folder test add ga -s
+	go run main.go --folder test add ga
+	go run main.go --folder test add mf
 	go run main.go --folder test add l
 
 .PHONY: help

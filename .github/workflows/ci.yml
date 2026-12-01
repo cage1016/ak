@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  test-and-build:
+    name: Lint, Test & Build (macOS)
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Go vet & unit tests
+        run: |
+          go vet ./...
+          go test -v -race ./...
+
+      - name: Verify cross-arch builds (darwin arm64 + amd64)
+        run: |
+          mkdir -p dist
+          SHORT_COMMIT="$(git rev-parse --short HEAD)"
+          for arch in arm64 amd64; do
+            echo "=== Building darwin/${arch} ==="
+            BIN="dist/ak-ci-darwin-${arch}"
+            CGO_ENABLED=0 GOOS=darwin GOARCH="${arch}" \
+              go build -trimpath \
+              -ldflags="-s -w -X github.com/cage1016/ak/cmd.Version=ci -X github.com/cage1016/ak/cmd.Commit=${SHORT_COMMIT}" \
+              -o "${BIN}" .
+            if [ "${arch}" = "amd64" ]; then
+              lipo -info "${BIN}" | grep -q "x86_64"
+            else
+              lipo -info "${BIN}" | grep -q "arm64"
+            fi
+            ls -lh "${BIN}"
+          done
+
+      - name: Smoke test generator (arm64)
+        run: |
+          TMPDIR="$(mktemp -d)"
+          ./dist/ak-ci-darwin-arm64 --folder "${TMPDIR}" init
+          ./dist/ak-ci-darwin-arm64 --folder "${TMPDIR}" new cmd
+          ./dist/ak-ci-darwin-arm64 --folder "${TMPDIR}" add ga
+          ./dist/ak-ci-darwin-arm64 --folder "${TMPDIR}" add mf
+          test -f "${TMPDIR}/ak.json"
+          test -f "${TMPDIR}/Makefile"
+          test -f "${TMPDIR}/.github/workflows/ci.yml"
+          test -f "${TMPDIR}/.github/workflows/release.yml"
+          plutil -lint "${TMPDIR}/.workflow/info.plist"
+          rm -rf "${TMPDIR}"
