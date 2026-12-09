@@ -2,12 +2,13 @@ LOCAL_LDFLAGS ?= -s -w
 WORKFLOW_DIR := {{.WorkflowFolder}}
 BUNDLE_ID := $(shell /usr/libexec/PlistBuddy -c "Print :bundleid" $(WORKFLOW_DIR)/info.plist)
 CHECK_UI := $(HOME)/.gemini/config/skills/alfred-ui/scripts/check_ui.py
+GIT_SHA := $(shell git rev-parse --short HEAD 2>/dev/null || echo dev)
 HAS_GO := $(wildcard go.mod)
 HAS_PY_TESTS := $(wildcard tests)
 ifneq ($(HAS_GO),)
-LOCAL_ARCHIVE := {{.WorkflowName}}-local-arm64.alfredworkflow
+LOCAL_ARCHIVE := {{.WorkflowName}}-local-arm64-$(GIT_SHA).alfredworkflow
 else
-LOCAL_ARCHIVE := {{.WorkflowName}}-local.alfredworkflow
+LOCAL_ARCHIVE := {{.WorkflowName}}-local-$(GIT_SHA).alfredworkflow
 endif
 
 .PHONY: lint
@@ -32,10 +33,11 @@ ifeq ($(HAS_GO)$(HAS_PY_TESTS),)
 endif
 
 .PHONY: build-local
-build-local: ## build lean Apple Silicon (arm64) binary for personal Alfred 6 usage (if Go module present)
+build-local: ## build lean Apple Silicon (arm64) binary for personal Alfred 6 usage (stamped with git short SHA)
 ifneq ($(HAS_GO),)
 	rm -f $(WORKFLOW_DIR)/exe
-	CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags="$(LOCAL_LDFLAGS)" -o $(WORKFLOW_DIR)/exe .
+	CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags="$(LOCAL_LDFLAGS) -X main.commit=$(GIT_SHA)" -o $(WORKFLOW_DIR)/exe .
+	@echo "Built $(WORKFLOW_DIR)/exe ($(GIT_SHA))"
 else
 	@echo "No Go module; skipping build-local."
 endif
